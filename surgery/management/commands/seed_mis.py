@@ -70,8 +70,15 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING('Данные уже присутствуют. Используйте --reset для пересоздания.'))
             return
 
-        now = timezone.now().replace(minute=0, second=0, microsecond=0)
-        today = date.today()
+        now_raw = timezone.now()
+        tz = timezone.get_current_timezone()
+        now = now_raw.replace(minute=0, second=0, microsecond=0)
+        today = timezone.localtime(now_raw, tz).date()
+        # Следующий операционный день с дневными слотами 08:00..20:00 для наглядного таймлайна Гантта
+        op_day_base = timezone.make_aware(
+            timezone.datetime.combine(today + timedelta(days=1), timezone.datetime.min.time()),
+            tz,
+        )
 
         # 1. Django superuser для /admin/
         if not User.objects.filter(username='admin').exists():
@@ -213,7 +220,7 @@ class Command(BaseCommand):
             name='Операционная №1 (Плановая абдоминальная)',
             profile='Абдоминальная хирургия',
             equipment=eq1,
-            status=OperatingRoom.Status.RESERVED,
+            status=OperatingRoom.Status.AVAILABLE,
         )
         room2 = OperatingRoom.objects.create(
             name='Операционная №2 (Эндовидеохирургия)',
@@ -552,8 +559,8 @@ class Command(BaseCommand):
         ScheduleEntry.objects.create(
             operating_room=room2,
             surgery_plan=plan3,
-            planned_start=now + timedelta(hours=3),
-            planned_end=now + timedelta(hours=4, minutes=30),
+            planned_start=op_day_base + timedelta(hours=10),
+            planned_end=op_day_base + timedelta(hours=11, minutes=30),
             is_actual=True,
             is_published=True,
             slot_check_note='Ресурсы подтверждены: Операционная №2, стойка 4K и бригада свободны.',
@@ -613,8 +620,8 @@ class Command(BaseCommand):
         ScheduleEntry.objects.create(
             operating_room=room3,
             surgery_plan=plan4,
-            planned_start=now + timedelta(days=1, hours=2),
-            planned_end=now + timedelta(days=1, hours=4),
+            planned_start=op_day_base + timedelta(hours=8, minutes=30),
+            planned_end=op_day_base + timedelta(hours=10, minutes=30),
             is_actual=True,
             is_published=True,
             slot_check_note='Ресурсы подтверждены: Операционная №3 и С-дуга Siemens зарезервированы.',

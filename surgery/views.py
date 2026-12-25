@@ -45,6 +45,7 @@ from .models import (
     SurgeryTeamMember,
 )
 from .services import (
+    build_gantt_timeline,
     check_resource_availability,
     get_analytical_reports,
     get_ranked_request_queue,
@@ -119,12 +120,14 @@ def dashboard(request):
         .select_related('surgery_plan', 'surgery_plan__patient')
         .order_by('-id')[:6]
     )
+    gantt = build_gantt_timeline()
 
     return render(
         request,
         'surgery/dashboard.html',
         {
             'stats': stats,
+            'gantt': gantt,
             'upcoming_schedule': upcoming_schedule,
             'recent_requests': recent_requests,
             'my_assignments': my_assignments,

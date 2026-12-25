@@ -194,6 +194,205 @@ def check_resource_availability(
     }
 
 
+def _short_fio(full_name: str) -> str:
+    parts = (full_name or '').split()
+    if len(parts) >= 3:
+        return f'{parts[0]} {parts[1][0]}. {parts[2][0]}.'
+    if len(parts) == 2:
+        return f'{parts[0]} {parts[1][0]}.'
+    return full_name
+
+
+def _short_surgery(title: str, max_len: int = 28) -> str:
+    clean = (title or '').split('(')[0].strip()
+    if len(clean) <= max_len:
+        return clean
+    return clean[: max_len - 1].rstrip() + '…'
+
+
+def build_gantt_timeline(target_date=None):
+    """
+    Формирует данные для визуальной диаграммы расписания оперблока (таймлайн / Гантт)
+    по всем операционным залам на 12-часовую дневную смену (08:00 – 20:00),
+    автоматически подстраивая окно, если операции назначены на ранние/ночные часы.
+    """
+    tz = timezone.get_current_timezone()
+    now_local = timezone.localtime(timezone.now(), tz)
+
+    if target_date is None:
+        # Выбираем ближайшую дату с актуальными слотами (или сегодняшний день)
+        next_entry = (
+            ScheduleEntry.objects.filter(is_actual=True, planned_end__gte=now_local - timedelta(hours=4))
+            .order_by('planned_start')
+            .first()
+        )
+        if next_entry:
+            target_date = timezone.localtime(next_entry.planned_start, tz).date()
+        else:
+            target_date = now_local.date()
+
+    day_entries = list(
+        ScheduleEntry.objects.filter(
+            is_actual=True,
+            planned_start__date=target_date,
+        )
+        .select_related(
+            'operating_room',
+            'surgery_plan',
+            'surgery_plan__patient',
+            'surgery_plan__employee',
+            'surgery_plan__surgery_request',
+        )
+        .order_by('planned_start')
+    )
+
+    # Базовое окно смены 08:00 – 20:00 (12 часов); если есть ранние/поздние слоты — сдвигаем окно
+    win_start_hour = 8
+    if day_entries:
+        min_h = min(timezone.localtime(e.planned_start, tz).hour for e in day_entries)
+        max_h = max(timezone.localtime(e.planned_end, tz).hour + 1 for e in day_entries)
+        if min_h < 8:
+            win_start_hour = max(0, (min_h // 2) * 2)
+        elif max_h > 20:
+            win_start_hour = min(12, ((max_h - 12 + 1) // 2) * 2)
+
+    window_hours = 12
+    ticks = []
+    for i in range(7):
+        h = win_start_hour + i * 2
+        pct = (i / 6) * 100
+        pos_cls = 'first' if i == 0 else ('last' if i == 6 else '')
+        ticks.append({'label': f'{h:02d}:00', 'left_css': f'{pct:.2f}', 'pos_cls': pos_cls})
+
+    win_start_min = win_start_hour * 60
+    win_total_min = window_hours * 60
+
+    entries_by_room = {}
+    for e in day_entries:
+        entries_by_room.setdefault(e.operating_room_id, []).append(e)
+
+    rows = []
+    for room in OperatingRoom.objects.select_related('equipment').all():
+        raw_name = room.name
+        if '(' in raw_name and raw_name.endswith(')'):
+            short_title, sub = raw_name.split('(', 1)
+            short_title = short_title.strip()
+            subtitle = f'({sub}'
+        else:
+            short_title = raw_name
+            subtitle = f'({room.profile})' if room.profile else ''
+
+        room_slots = entries_by_room.get(room.id, [])
+        rendered_bars = []
+        row_badge = None
+
+        if room.status == OperatingRoom.Status.MAINTENANCE:
+            eq_label = room.equipment.inventory_number if room.equipment else 'Плановая проверка'
+            rendered_bars.append({
+                'left_css': '41.67',
+                'width_css': '45.00',
+                'caption_left_css': '87.67',
+                'style': 'maint',
+                'time_text': f'На плановом ТО · Оборудование {eq_label}',
+                'caption': '',
+                'url': None,
+            })
+            row_badge = {'text': 'На ТО', 'cls': 'badge-neutral'}
+        elif room_slots:
+            for slot in room_slots:
+                st_loc = timezone.localtime(slot.planned_start, tz)
+                en_loc = timezone.localtime(slot.planned_end, tz)
+                st_m = st_loc.hour * 60 + st_loc.minute
+                en_m = en_loc.hour * 60 + en_loc.minute
+                if en_m <= st_m:
+                    en_m = st_m + 60
+
+                rel_start = max(0, min(win_total_min - 30, st_m - win_start_min))
+                rel_end = max(rel_start + 45, min(win_total_min, en_m - win_start_min))
+                left_pct = (rel_start / win_total_min) * 100
+                width_pct = ((rel_end - rel_start) / win_total_min) * 100
+                width_pct = max(13.0, min(width_pct, 84.0 - left_pct))
+                cap_left = left_pct + width_pct + 1.2
+
+                plan = slot.surgery_plan
+                if plan:
+                    req_status = plan.surgery_request.status
+                    if req_status == SurgeryRequest.Status.IN_PROGRESS or plan.urgency == SurgeryRequest.Urgency.URGENT:
+                        bar_style = 'urgent'
+                    elif plan.urgency == SurgeryRequest.Urgency.EMERGENCY:
+                        bar_style = 'emergency'
+                    else:
+                        bar_style = 'approved'
+
+                    caption = (
+                        f'{_short_fio(plan.patient.full_name)} · '
+                        f'{_short_surgery(plan.surgery_type)} · '
+                        f'{_short_fio(plan.employee.full_name)}'
+                    )
+                    if req_status == SurgeryRequest.Status.IN_PROGRESS:
+                        row_badge = {'text': 'В процессе', 'cls': 'badge-warn'}
+                    elif plan.urgency == SurgeryRequest.Urgency.URGENT:
+                        row_badge = {'text': 'Срочная', 'cls': 'badge-warn'}
+                    else:
+                        row_badge = {'text': 'Утверждено', 'cls': 'badge-ok'}
+                    url = f'/protocols/plan/{plan.id}/'
+                else:
+                    bar_style = 'free'
+                    caption = 'Резерв операционной'
+                    row_badge = {'text': 'Резерв', 'cls': 'badge-neutral'}
+                    url = None
+
+                rendered_bars.append({
+                    'left_css': f'{left_pct:.2f}',
+                    'width_css': f'{width_pct:.2f}',
+                    'caption_left_css': f'{cap_left:.2f}',
+                    'style': bar_style,
+                    'time_text': f'{st_loc:%H:%M} - {en_loc:%H:%M}',
+                    'caption': caption,
+                    'url': url,
+                })
+        else:
+            is_emergency_room = 'экстрен' in raw_name.lower() or 'неотлож' in room.profile.lower()
+            if is_emergency_room:
+                rendered_bars.append({
+                    'left_css': '1.00',
+                    'width_css': '84.50',
+                    'caption_left_css': '86.50',
+                    'style': 'free',
+                    'time_text': 'Свободно · Экстренный резерв',
+                    'caption': '',
+                    'url': None,
+                })
+                row_badge = {'text': 'Резерв 24/7', 'cls': 'badge-info'}
+            else:
+                h_from = win_start_hour + 6
+                h_to = win_start_hour + 10
+                rendered_bars.append({
+                    'left_css': '50.00',
+                    'width_css': '33.33',
+                    'caption_left_css': '84.50',
+                    'style': 'free',
+                    'time_text': f'{h_from:02d}:00 - {h_to:02d}:00 · Свободно',
+                    'caption': '',
+                    'url': None,
+                })
+                row_badge = {'text': 'Свободна', 'cls': 'badge-neutral'}
+
+        rows.append({
+            'room': room,
+            'short_title': short_title,
+            'subtitle': subtitle,
+            'bars': rendered_bars,
+            'badge': row_badge,
+        })
+
+    return {
+        'date': target_date,
+        'ticks': ticks,
+        'rows': rows,
+    }
+
+
 def get_ranked_request_queue():
     """Формирование ранжированной очереди заявок по приоритету и срочности."""
     qs = SurgeryRequest.objects.select_related('patient', 'requested_by').exclude(
