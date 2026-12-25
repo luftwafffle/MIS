@@ -1,0 +1,117 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ИС планирования и сопровождения хирургических операций{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'surgery/css/mis.css' %}">
+</head>
+<body>
+<div class="app-shell">
+    <header class="top-banner">
+        <h1>ИС планирования и сопровождения хирургических операций</h1>
+        <div class="subtitle">
+            {% if mis_user %}
+                Пользователь: {{ mis_user.employee.full_name }} ({{ mis_user.employee.position }})
+            {% else %}
+                Медицинская информационная система операционного блока стационара
+            {% endif %}
+        </div>
+    </header>
+
+    {% if mis_user %}
+    <div class="top-bar">
+        <div>
+            <span class="role-pill">{{ mis_user.access_level }} · {{ mis_user.get_access_level_display }}</span>
+        </div>
+        <div class="top-actions">
+            <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline">Дашборд</a>
+            <a href="{% url 'schedule_view' %}" class="btn btn-sm btn-outline">Расписание оперблока</a>
+            <a href="{% url 'reports_view' %}" class="btn btn-sm btn-outline">Отчёты</a>
+            <a href="/admin/" class="btn btn-sm btn-outline">Админ-панель</a>
+            <a href="{% url 'logout' %}" class="btn btn-sm btn-danger">Выйти</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    {% if mis_user %}
+    <div class="layout-grid">
+        <aside class="sidebar-card">
+            <div class="sidebar-heading">Навигация</div>
+            <a href="{% url 'dashboard' %}" class="nav-link {% if request.path == '/' %}active{% endif %}">
+                <span>Дашборд</span>
+            </a>
+
+            <div class="nav-section-title">Приём и обследование</div>
+            <a href="{% url 'patient_list' %}" class="nav-link {% if '/patients/' in request.path %}active{% endif %}">
+                <span>Картотека пациентов</span>
+            </a>
+            <a href="{% url 'request_list' %}" class="nav-link {% if '/requests/' in request.path %}active{% endif %}">
+                <span>Заявки на операции</span>
+                <span class="nav-badge {% if nav_counts.new_requests %}warn{% endif %}">{{ nav_counts.new_requests }}</span>
+            </a>
+            <a href="{% url 'preop_list' %}" class="nav-link {% if '/preop/' in request.path %}active{% endif %}">
+                <span>Предоп. карты</span>
+                <span class="nav-badge {% if nav_counts.pending_preop %}warn{% endif %}">{{ nav_counts.pending_preop }}</span>
+            </a>
+
+            <div class="nav-section-title">Планирование операций</div>
+            <a href="{% url 'plan_list' %}" class="nav-link {% if '/plans/' in request.path %}active{% endif %}">
+                <span>Планы и согласие (ИДС)</span>
+                <span class="nav-badge">{{ nav_counts.unscheduled_plans }}</span>
+            </a>
+
+            <div class="nav-section-title">Ресурсы и расписание</div>
+            <a href="{% url 'schedule_view' %}" class="nav-link {% if '/schedule/' in request.path %}active{% endif %}">
+                <span>Расписание операций</span>
+                <span class="nav-badge">{{ nav_counts.active_schedule }}</span>
+            </a>
+            <a href="{% url 'resources_view' %}" class="nav-link {% if '/resources/' in request.path %}active{% endif %}">
+                <span>Операционные и ресурсы</span>
+                {% if nav_counts.broken_equipment %}
+                    <span class="nav-badge danger">{{ nav_counts.broken_equipment }}</span>
+                {% else %}
+                    <span class="nav-badge">{{ nav_counts.rooms_total }}</span>
+                {% endif %}
+            </a>
+
+            <div class="nav-section-title">Проведение операций</div>
+            <a href="{% url 'protocol_list' %}" class="nav-link {% if '/protocols/' in request.path %}active{% endif %}">
+                <span>Чек-лист ВОЗ и протоколы</span>
+                <span class="nav-badge">{{ nav_counts.protocols_total }}</span>
+            </a>
+
+            <div class="nav-section-title">Наблюдение и отчётность</div>
+            <a href="{% url 'observation_list' %}" class="nav-link {% if '/observations/' in request.path %}active{% endif %}">
+                <span>Наблюдение и осложнения</span>
+                {% if nav_counts.complications_count %}
+                    <span class="nav-badge danger">{{ nav_counts.complications_count }}</span>
+                {% endif %}
+            </a>
+            <a href="{% url 'discharge_list' %}" class="nav-link {% if '/discharges/' in request.path %}active{% endif %}">
+                <span>Выписные эпикризы</span>
+                <span class="nav-badge">{{ nav_counts.discharges_total }}</span>
+            </a>
+            <a href="{% url 'reports_view' %}" class="nav-link {% if '/reports/' in request.path %}active{% endif %}">
+                <span>Отчёты и статистика</span>
+                <span class="nav-badge">13</span>
+            </a>
+        </aside>
+
+        <main>
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    {% else %}
+        {% block auth_content %}{% endblock %}
+    {% endif %}
+</div>
+</body>
+</html>

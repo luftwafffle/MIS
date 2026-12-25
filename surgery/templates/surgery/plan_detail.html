@@ -1,0 +1,146 @@
+{% extends 'surgery/base.html' %}
+{% block title %}План операции №{{ plan.id }} и состав бригады{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">
+        <span>План хирургической операции №{{ plan.id }}: {{ plan.surgery_type }}</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            {% if can_manage_resources %}
+                <a href="{% url 'schedule_view' %}?plan_id={{ plan.id }}#slot-planner" class="btn btn-sm btn-primary">Назначить в расписание</a>
+            {% endif %}
+            {% if can_operate %}
+                <a href="{% url 'surgery_execution' plan.id %}" class="btn btn-sm btn-success">Проведение операции / Чек-лист ВОЗ</a>
+            {% endif %}
+        </div>
+    </h2>
+
+    <div class="grid-3" style="margin-bottom:14px;">
+        <div><strong>Пациент:</strong> <a href="{% url 'patient_detail' plan.patient_id %}">{{ plan.patient.full_name }}</a> ({{ plan.patient.blood_group }})</div>
+        <div><strong>Ответственный хирург:</strong> {{ plan.employee.full_name }}</div>
+        <div><strong>Срочность и длительность:</strong> {{ plan.get_urgency_display }} · {{ plan.planned_duration }} мин.</div>
+        <div><strong>Операционная:</strong> {{ plan.operating_room.name|default:"Ожидает распределения" }}</div>
+        <div><strong>Спецоборудование:</strong> {{ plan.required_equipment.name|default:"Базовый комплекс зала" }}</div>
+        <div><strong>Медикаментозный набор:</strong> {{ plan.medication.name|default:"Стандартный" }}</div>
+        <div><strong>Предоп. карта:</strong> <a href="{% url 'preop_detail' plan.preop_card_id %}">Карта №{{ plan.preop_card_id }} ({{ plan.preop_card.asa_risk }}, {{ plan.preop_card.anesthesia_type }})</a></div>
+        <div style="grid-column: span 2;"><strong>Компоненты крови и расходные материалы:</strong> {{ plan.blood_components_needed }}</div>
+    </div>
+
+    <div class="alert alert-info" style="margin-bottom:14px;">
+        <strong>Планируемый ход и методика операции:</strong> {{ plan.planned_course }}
+    </div>
+
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        {% if plan.informed_consent %}
+            <span class="badge badge-ok">Информированное согласие подписано</span>
+        {% elif can_plan_surgery %}
+            <form method="post" action="{% url 'sign_consent' plan.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-warning">Зафиксировать подписание ИДС пациентом</button>
+            </form>
+        {% endif %}
+
+        {% if plan.resources_approved %}
+            <span class="badge badge-ok">Потребность в ресурсах согласована</span>
+        {% elif can_manage_resources %}
+            <form method="post" action="{% url 'approve_plan_resources' plan.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-primary">Согласовать ресурсы с подразделениями</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="card-title">
+        <span>Операционная бригада и подтверждение готовности</span>
+        {% if can_manage_resources %}
+            <form method="post" action="{% url 'notify_brigade' plan.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-primary">Разослать оповещения и опубликовать состав</button>
+            </form>
+        {% endif %}
+    </h3>
+
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>Роль в операционной бригаде</th>
+                    <th>Сотрудник</th>
+                    <th>Дежурство</th>
+                    <th>Оповещён</th>
+                    <th>Готовность</th>
+                    <th>Примечание</th>
+                    <th>Подтверждение</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tm in plan.team_members.all %}
+                <tr>
+                    <td><strong>{{ tm.get_role_in_team_display }}</strong></td>
+                    <td>{{ tm.employee.full_name }} <span class="muted">({{ tm.employee.position }})</span></td>
+                    <td>
+                        {% if tm.employee.is_on_duty %}
+                            <span class="badge badge-ok">На смене</span>
+                        {% else %}
+                            <span class="badge badge-warn">Вне смены</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ tm.notified_at|date:"d.m.Y H:i"|default:"—" }}</td>
+                    <td>
+                        {% if tm.confirmation_status == 'confirmed' %}
+                            <span class="badge badge-ok">Подтверждена</span>
+                        {% elif tm.confirmation_status == 'declined' %}
+                            <span class="badge badge-danger">Отказ (замена)</span>
+                        {% else %}
+                            <span class="badge badge-warn">Ожидает ответа</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ tm.note|default:"—" }}</td>
+                    <td style="white-space:nowrap;">
+                        {% if mis_role == 'coordinator' or tm.employee_id == mis_user.employee_id %}
+                            <form method="post" action="{% url 'respond_team_assignment' tm.id %}" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="confirm">
+                                <button type="submit" class="btn btn-sm btn-success">Готов</button>
+                            </form>
+                            <form method="post" action="{% url 'respond_team_assignment' tm.id %}" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="decline">
+                                <button type="submit" class="btn btn-sm btn-danger">Замена</button>
+                            </form>
+                        {% else %}
+                            <span class="muted">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="muted">Состав операционной бригады ещё не сформирован.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if can_plan_surgery %}
+    <form method="post" action="{% url 'add_team_member' plan.id %}" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+        {% csrf_token %}
+        <div class="grid-3">
+            <div class="form-group">
+                <label>{{ team_form.role_in_team.label }}</label>
+                {{ team_form.role_in_team }}
+            </div>
+            <div class="form-group">
+                <label>{{ team_form.employee.label }}</label>
+                {{ team_form.employee }}
+            </div>
+            <div class="form-group">
+                <label>{{ team_form.note.label }}</label>
+                {{ team_form.note }}
+            </div>
+        </div>
+        <button type="submit" class="btn btn-outline">+ Добавить специалиста в операционную бригаду</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

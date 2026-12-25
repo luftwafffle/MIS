@@ -1,0 +1,94 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Проведение операций и протоколы{% endblock %}
+
+{% block content %}
+{% if ready_plans and can_operate %}
+<div class="card">
+    <h2 class="card-title">Операции, ожидающие проведения и оформления протокола</h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>План</th>
+                    <th>Пациент</th>
+                    <th>Вид вмешательства</th>
+                    <th>Операционная</th>
+                    <th>Ведущий хирург</th>
+                    <th>Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pl in ready_plans %}
+                <tr>
+                    <td>№{{ pl.id }}</td>
+                    <td>{{ pl.patient.full_name }}</td>
+                    <td><strong>{{ pl.surgery_type }}</strong></td>
+                    <td>{{ pl.operating_room.name|default:"Экстренный зал" }}</td>
+                    <td>{{ pl.employee.full_name }}</td>
+                    <td>
+                        <a href="{% url 'surgery_execution' pl.id %}" class="btn btn-sm btn-primary">Открыть чек-лист ВОЗ и протокол</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2 class="card-title">Журнал протоколов хирургических операций и контроля безопасности ВОЗ</h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>Протокол</th>
+                    <th>Пациент</th>
+                    <th>Операция</th>
+                    <th>Хирург</th>
+                    <th>Факт. интервал</th>
+                    <th>Чек-лист ВОЗ</th>
+                    <th>Кровопотеря</th>
+                    <th>Статус</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pr in protocols %}
+                <tr>
+                    <td><strong>№{{ pr.id }}</strong></td>
+                    <td><a href="{% url 'patient_detail' pr.surgery_plan.patient_id %}">{{ pr.surgery_plan.patient.full_name }}</a></td>
+                    <td>{{ pr.surgery_plan.surgery_type }}</td>
+                    <td>{{ pr.employee.full_name }}</td>
+                    <td>
+                        {{ pr.actual_start|date:"d.m.Y H:i" }}
+                        {% if pr.actual_end %}– {{ pr.actual_end|date:"H:i" }} ({{ pr.actual_duration_minutes }} мин.){% endif %}
+                    </td>
+                    <td>
+                        <span class="badge {% if pr.sign_in_passed %}badge-ok{% else %}badge-warn{% endif %}">Sign In</span>
+                        <span class="badge {% if pr.time_out_passed %}badge-ok{% else %}badge-warn{% endif %}">Time Out</span>
+                        <span class="badge {% if pr.sign_out_passed %}badge-ok{% else %}badge-warn{% endif %}">Sign Out</span>
+                    </td>
+                    <td>{{ pr.blood_loss }}</td>
+                    <td>
+                        {% if pr.transferred_to_recovery %}
+                            <span class="badge badge-ok">В палате наблюдения</span>
+                        {% else %}
+                            <span class="badge badge-warn">В операционной</span>
+                        {% endif %}
+                    </td>
+                    <td style="white-space:nowrap;">
+                        {% if can_operate %}
+                            <a href="{% url 'surgery_execution' pr.surgery_plan_id %}" class="btn btn-sm btn-outline">Протокол</a>
+                        {% endif %}
+                        <a href="{% url 'observation_list' %}?patient_id={{ pr.surgery_plan.patient_id }}&plan_id={{ pr.surgery_plan_id }}" class="btn btn-sm btn-primary">Наблюдение</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="muted">Протоколы операций ещё не оформлялись.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

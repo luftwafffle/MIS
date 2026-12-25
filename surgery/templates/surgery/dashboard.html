@@ -1,0 +1,204 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Дашборд операционного блока{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card">
+        <h2 class="card-title">Сводка по операционному блоку</h2>
+        <ul class="stat-list">
+            <li class="stat-row">
+                <span>Пациентов в картотеке:</span>
+                <span class="stat-val">{{ stats.patients_total }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Активных заявок на операции:</span>
+                <span class="stat-val">{{ stats.active_requests }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Экстренных и срочных заявок:</span>
+                <span class="stat-val {% if stats.emergency_requests %}danger{% endif %}">{{ stats.emergency_requests }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Предоп. карт ожидают допуска:</span>
+                <span class="stat-val {% if stats.pending_preop %}warn{% endif %}">{{ stats.pending_preop }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Операций в актуальном расписании:</span>
+                <span class="stat-val ok">{{ stats.scheduled_slots }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Свободных операционных / всего:</span>
+                <span class="stat-val">{{ stats.rooms_available }} / {{ stats.rooms_total }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Неисправного оборудования / на ТО:</span>
+                <span class="stat-val {% if stats.equipment_faulty %}danger{% else %}ok{% endif %}">{{ stats.equipment_faulty }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Зафиксировано послеоперационных осложнений:</span>
+                <span class="stat-val {% if stats.complications_count %}danger{% else %}ok{% endif %}">{{ stats.complications_count }}</span>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">Информация о пользователе</h2>
+        <ul class="stat-list">
+            <li class="stat-row">
+                <span>Логин:</span>
+                <span class="stat-val">{{ mis_user.login }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Сотрудник:</span>
+                <span><strong>{{ mis_user.employee.full_name }}</strong></span>
+            </li>
+            <li class="stat-row">
+                <span>Должность:</span>
+                <span>{{ mis_user.employee.position }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Подразделение:</span>
+                <span>{{ mis_user.employee.department }}</span>
+            </li>
+            <li class="stat-row">
+                <span>Роль доступа:</span>
+                <span><span class="badge badge-info">{{ mis_user.get_access_level_display }}</span></span>
+            </li>
+            <li class="stat-row">
+                <span>Статус в графике дежурств:</span>
+                <span>
+                    {% if mis_user.employee.is_on_duty %}
+                        <span class="badge badge-ok">На смене</span>
+                    {% else %}
+                        <span class="badge badge-neutral">Вне смены</span>
+                    {% endif %}
+                </span>
+            </li>
+        </ul>
+
+        {% if my_assignments %}
+            <h3 style="font-size:13.5px;margin:14px 0 8px;color:var(--primary-dark);">Мои назначения в операционные бригады:</h3>
+            {% for tm in my_assignments %}
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eef2f8;">
+                    <div>
+                        <a href="{% url 'plan_detail' tm.surgery_plan_id %}"><strong>{{ tm.surgery_plan.surgery_type }}</strong></a>
+                        <div class="muted">{{ tm.get_role_in_team_display }} · Пациент: {{ tm.surgery_plan.patient.full_name }}</div>
+                    </div>
+                    <div>
+                        {% if tm.confirmation_status == 'pending' %}
+                            <form method="post" action="{% url 'respond_team_assignment' tm.id %}" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="confirm">
+                                <input type="hidden" name="next" value="{% url 'dashboard' %}">
+                                <button type="submit" class="btn btn-sm btn-success">Подтвердить</button>
+                            </form>
+                        {% elif tm.confirmation_status == 'confirmed' %}
+                            <span class="badge badge-ok">Подтверждено</span>
+                        {% else %}
+                            <span class="badge badge-danger">Отказ</span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-title">
+        <span>Оперативное расписание операционных (ближайшие 48 часов)</span>
+        <a href="{% url 'schedule_view' %}" class="btn btn-sm btn-primary">Управление расписанием</a>
+    </h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>Время</th>
+                    <th>Операционная</th>
+                    <th>Пациент</th>
+                    <th>Вид операции</th>
+                    <th>Ведущий хирург</th>
+                    <th>Статус</th>
+                    <th>Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in upcoming_schedule %}
+                <tr>
+                    <td><strong>{{ entry.planned_start|date:"d.m.Y H:i" }}</strong> – {{ entry.planned_end|date:"H:i" }}</td>
+                    <td>{{ entry.operating_room.name }}</td>
+                    <td>
+                        {% if entry.surgery_plan %}
+                            <a href="{% url 'patient_detail' entry.surgery_plan.patient_id %}">{{ entry.surgery_plan.patient.full_name }}</a>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>{{ entry.surgery_plan.surgery_type|default:"Резервный слот" }}</td>
+                    <td>{{ entry.surgery_plan.employee.full_name|default:"—" }}</td>
+                    <td>
+                        {% if entry.is_published %}
+                            <span class="badge badge-ok">Утверждено</span>
+                        {% else %}
+                            <span class="badge badge-warn">Проект</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if entry.surgery_plan %}
+                            <a href="{% url 'surgery_execution' entry.surgery_plan_id %}" class="btn btn-sm btn-primary">Операционная</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="muted">На ближайшие 48 часов запланированных слотов нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-title">
+        <span>Последние заявки на хирургическое вмешательство</span>
+        <a href="{% url 'request_list' %}" class="btn btn-sm btn-outline">Все заявки</a>
+    </h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>№</th>
+                    <th>Дата подачи</th>
+                    <th>Пациент</th>
+                    <th>Срочность</th>
+                    <th>Диагноз</th>
+                    <th>Этап</th>
+                    <th>Переход</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in recent_requests %}
+                <tr>
+                    <td>№{{ r.id }}</td>
+                    <td>{{ r.submitted_at|date:"d.m.Y H:i" }}</td>
+                    <td><a href="{% url 'patient_detail' r.patient_id %}">{{ r.patient.full_name }}</a></td>
+                    <td>
+                        {% if r.urgency == 'emergency' %}
+                            <span class="badge badge-danger">{{ r.get_urgency_display }}</span>
+                        {% elif r.urgency == 'urgent' %}
+                            <span class="badge badge-warn">{{ r.get_urgency_display }}</span>
+                        {% else %}
+                            <span class="badge badge-info">{{ r.get_urgency_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ r.diagnosis }}</td>
+                    <td><span class="badge badge-neutral">{{ r.get_status_display }}</span></td>
+                    <td>
+                        {% if r.preop_card %}
+                            <a href="{% url 'preop_detail' r.preop_card.id %}" class="btn btn-sm btn-outline">Предоп. карта</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

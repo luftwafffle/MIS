@@ -1,0 +1,137 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Планы операций и информированное согласие{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">Реестр планов хирургических операций</h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>План</th>
+                    <th>Пациент</th>
+                    <th>Вид операции</th>
+                    <th>Хирург / Бригада</th>
+                    <th>Длит.</th>
+                    <th>Согласие (ИДС)</th>
+                    <th>Ресурсы</th>
+                    <th>Расписание</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pl in plans %}
+                <tr>
+                    <td><strong>№{{ pl.id }}</strong></td>
+                    <td><a href="{% url 'patient_detail' pl.patient_id %}">{{ pl.patient.full_name }}</a></td>
+                    <td>
+                        <strong>{{ pl.surgery_type }}</strong>
+                        <div class="muted">{{ pl.get_urgency_display }}</div>
+                    </td>
+                    <td>
+                        <div>{{ pl.employee.full_name }}</div>
+                        <div class="muted">Бригада: {{ pl.team_members.count }} чел.</div>
+                    </td>
+                    <td>{{ pl.planned_duration }} мин.</td>
+                    <td>
+                        {% if pl.informed_consent %}
+                            <span class="badge badge-ok">Подписано</span>
+                        {% else %}
+                            <span class="badge badge-warn">Ожидает</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if pl.resources_approved %}
+                            <span class="badge badge-ok">Согласованы</span>
+                        {% else %}
+                            <span class="badge badge-neutral">Заявка</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if pl.schedule_entries.all %}
+                            <span class="badge badge-info">В расписании</span>
+                        {% else %}
+                            <span class="badge badge-warn">Не назначено</span>
+                        {% endif %}
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <a href="{% url 'plan_detail' pl.id %}" class="btn btn-sm btn-outline">Открыть</a>
+                        {% if can_manage_resources %}
+                            <a href="{% url 'schedule_view' %}?plan_id={{ pl.id }}#slot-planner" class="btn btn-sm btn-primary">Слот</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="muted">Планы операций ещё не созданы.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if can_plan_surgery %}
+<div class="card" id="create-plan">
+    <h2 class="card-title">Формирование плана операции и заявки на ресурсы операционного блока</h2>
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <div class="grid-3">
+            <div class="form-group">
+                <label>{{ form.surgery_request.label }}</label>
+                {{ form.surgery_request }}
+                {% if form.surgery_request.errors %}<div style="color:var(--accent-red);font-size:12px;">{{ form.surgery_request.errors|join:", " }}</div>{% endif %}
+            </div>
+            <div class="form-group">
+                <label>{{ form.employee.label }}</label>
+                {{ form.employee }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.surgery_type.label }}</label>
+                {{ form.surgery_type }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.urgency.label }}</label>
+                {{ form.urgency }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.planned_duration.label }}</label>
+                {{ form.planned_duration }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.operating_room.label }}</label>
+                {{ form.operating_room }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.required_equipment.label }}</label>
+                {{ form.required_equipment }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.medication.label }}</label>
+                {{ form.medication }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.blood_components_needed.label }}</label>
+                {{ form.blood_components_needed }}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>{{ form.planned_course.label }}</label>
+            {{ form.planned_course }}
+        </div>
+        <div class="grid-2">
+            <div class="checkbox-row">
+                {{ form.informed_consent }}
+                <label for="{{ form.informed_consent.id_for_label }}" style="margin:0;">Пациенту разъяснены риски, получено информированное согласие</label>
+            </div>
+            <div class="checkbox-row">
+                {{ form.resources_approved }}
+                <label for="{{ form.resources_approved.id_for_label }}" style="margin:0;">Потребность в ресурсах предварительно согласована</label>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-success">Утвердить план операции и отправить заявку на ресурсы</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Отчёты и статистика{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">Аналитическая отчётность и статистика операционного блока</h2>
+    <div class="filter-pills">
+        <a href="{% url 'reports_view' %}" class="pill {% if not selected_code %}active{% endif %}">Все отчёты</a>
+        {% for rep in all_reports %}
+            <a href="?q={{ rep.code }}" class="pill {% if selected_code == rep.code %}active{% endif %}">{{ rep.code }}</a>
+        {% endfor %}
+    </div>
+</div>
+
+{% for rep in reports %}
+<div class="card" id="{{ rep.code }}">
+    <h3 class="card-title">
+        <span>{{ rep.code }} · {{ rep.title }}</span>
+        <span class="badge badge-info">{{ rep.category }} · Строк: {{ rep.rows|length }}</span>
+    </h3>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    {% for h in rep.headers %}
+                        <th>{{ h }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rep.rows %}
+                <tr>
+                    {% for cell in row %}
+                        <td>{{ cell }}</td>
+                    {% endfor %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{{ rep.headers|length }}" class="muted">Данных по запросу нет.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}

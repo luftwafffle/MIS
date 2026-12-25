@@ -1,0 +1,90 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Выписные эпикризы{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">Реестр выписных эпикризов и закрытых историй болезни</h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>№</th>
+                    <th>Дата выписки</th>
+                    <th>Пациент</th>
+                    <th>Выполненная операция</th>
+                    <th>Заключительный диагноз</th>
+                    <th>Исход</th>
+                    <th>Рекомендации</th>
+                    <th>Лечащий врач</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in discharges %}
+                <tr>
+                    <td><strong>№{{ d.id }}</strong></td>
+                    <td>{{ d.discharge_date|date:"d.m.Y" }}</td>
+                    <td><a href="{% url 'patient_detail' d.patient_id %}">{{ d.patient.full_name }}</a></td>
+                    <td>{{ d.surgery_plan.surgery_type|default:"—" }}</td>
+                    <td>{{ d.final_diagnosis }}</td>
+                    <td><span class="badge badge-ok">{{ d.discharge_condition }}</span></td>
+                    <td>{{ d.recommendations|truncatechars:80 }}</td>
+                    <td>{{ d.doctor.full_name }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="muted">Выписные эпикризы пока не оформлялись.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if can_discharge %}
+<div class="card" id="new-discharge">
+    <h2 class="card-title">Оформление выписного эпикриза и закрытие истории болезни</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="grid-3">
+            <div class="form-group">
+                <label>{{ form.patient.label }}</label>
+                {{ form.patient }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.surgery_plan.label }}</label>
+                {{ form.surgery_plan }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.observation.label }}</label>
+                {{ form.observation }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.discharge_date.label }}</label>
+                {{ form.discharge_date }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.discharge_condition.label }}</label>
+                {{ form.discharge_condition }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.doctor.label }}</label>
+                {{ form.doctor }}
+            </div>
+        </div>
+        <div class="grid-2">
+            <div class="form-group">
+                <label>{{ form.final_diagnosis.label }}</label>
+                {{ form.final_diagnosis }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.recommendations.label }}</label>
+                {{ form.recommendations }}
+            </div>
+        </div>
+        <div class="checkbox-row">
+            {{ form.case_closed }}
+            <label for="{{ form.case_closed.id_for_label }}" style="margin:0;">Оценка критериев выписки пройдена, закрыть хирургический случай</label>
+        </div>
+        <button type="submit" class="btn btn-success">Утвердить выписной эпикриз</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Операционные, оборудование, медикаменты и персонал{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">Операционные залы и их текущий статус (таблица operating_rooms)</h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Наименование операционной</th>
+                    <th>Профиль</th>
+                    <th>Базовый комплекс оборудования</th>
+                    <th>Текущий статус</th>
+                    {% if can_manage_resources %}<th>Смена статуса</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rooms %}
+                <tr>
+                    <td>{{ r.id }}</td>
+                    <td><strong>{{ r.name }}</strong></td>
+                    <td>{{ r.profile }}</td>
+                    <td>
+                        {% if r.equipment %}
+                            {{ r.equipment.name }} [{{ r.equipment.inventory_number }}]
+                            {% if not r.equipment.readiness %}
+                                <span class="badge badge-danger">Не готово</span>
+                            {% endif %}
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if r.status == 'available' %}
+                            <span class="badge badge-ok">{{ r.get_status_display }}</span>
+                        {% elif r.status == 'maintenance' %}
+                            <span class="badge badge-danger">{{ r.get_status_display }}</span>
+                        {% else %}
+                            <span class="badge badge-warn">{{ r.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    {% if can_manage_resources %}
+                    <td>
+                        <form method="post" action="{% url 'update_room_status' r.id %}" style="display:flex;gap:6px;">
+                            {% csrf_token %}
+                            <select name="status" class="form-control" style="padding:4px 8px;font-size:12px;width:auto;">
+                                {% for val, label in r.Status.choices %}
+                                    <option value="{{ val }}" {% if r.status == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline">OK</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-title">Оборудование операционного блока (таблица equipment)</h2>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>Инв. номер</th>
+                    <th>Наименование</th>
+                    <th>Тип</th>
+                    <th>Срок ТО / поверки</th>
+                    <th>Готовность</th>
+                    {% if can_manage_resources %}<th>Управление</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for eq in equipment_list %}
+                <tr>
+                    <td><strong>{{ eq.inventory_number }}</strong></td>
+                    <td>{{ eq.name }}</td>
+                    <td>{{ eq.type }}</td>
+                    <td>{{ eq.maintenance_due_date|date:"d.m.Y"|default:"—" }}</td>
+                    <td>
+                        {% if eq.readiness %}
+                            <span class="badge badge-ok">Готово к операции</span>
+                        {% else %}
+                            <span class="badge badge-danger">На ТО / Неисправно</span>
+                        {% endif %}
+                    </td>
+                    {% if can_manage_resources %}
+                    <td>
+                        <form method="post" action="{% url 'toggle_equipment_readiness' eq.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm {% if eq.readiness %}btn-warning{% else %}btn-success{% endif %}">
+                                {% if eq.readiness %}Вывести на ТО{% else %}Ввести в строй{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h2 class="card-title">Медикаменты и расходные наборы (таблица medications)</h2>
+        <div class="table-wrap">
+            <table class="mis-table">
+                <thead>
+                    <tr>
+                        <th>Название</th>
+                        <th>Действующее в-во</th>
+                        <th>Допуск</th>
+                        <th>Остаток</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in medications %}
+                    <tr>
+                        <td><strong>{{ m.name }}</strong></td>
+                        <td>{{ m.active_substance }}</td>
+                        <td><span class="badge badge-info">{{ m.get_access_level_display }}</span></td>
+                        <td>{{ m.stock_quantity }} {{ m.unit }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">Медицинский персонал и учётные записи МИС</h2>
+        <div class="table-wrap">
+            <table class="mis-table">
+                <thead>
+                    <tr>
+                        <th>ФИО сотрудника</th>
+                        <th>Должность</th>
+                        <th>Логин МИС</th>
+                        <th>Дежурство</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for emp in employees %}
+                    <tr>
+                        <td><strong>{{ emp.full_name }}</strong></td>
+                        <td>{{ emp.position }}</td>
+                        <td>
+                            {% for acc in emp.mis_accounts.all %}
+                                <code>{{ acc.login }}</code> ({{ acc.access_level }})
+                            {% empty %}—{% endfor %}
+                        </td>
+                        <td>
+                            {% if emp.is_on_duty %}
+                                <span class="badge badge-ok">На смене</span>
+                            {% else %}
+                                <span class="badge badge-neutral">Выходной</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_resources %}
+<div class="grid-2">
+    <div class="card">
+        <h3 class="card-title">Добавить оборудование</h3>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="equipment">
+            {% for field in eq_form %}
+                <div class="form-group">
+                    <label>{{ field.label }}</label>
+                    {{ field }}
+                </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary">Добавить оборудование</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3 class="card-title">Добавить медикамент / уклад</h3>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="medication">
+            {% for field in med_form %}
+                <div class="form-group">
+                    <label>{{ field.label }}</label>
+                    {{ field }}
+                </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary">Добавить медикамент</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

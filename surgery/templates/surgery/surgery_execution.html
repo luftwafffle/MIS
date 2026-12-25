@@ -1,0 +1,147 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Операционная: {{ plan.surgery_type }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">
+        <span>Сопровождение операции по плану №{{ plan.id }}: {{ plan.surgery_type }}</span>
+        <a href="{% url 'observation_list' %}?patient_id={{ plan.patient_id }}&plan_id={{ plan.id }}" class="btn btn-sm btn-outline">+ Зафиксировать витальные показатели</a>
+    </h2>
+
+    <div class="alert alert-info">
+        <strong>Пациент:</strong> {{ plan.patient.full_name }} ({{ plan.patient.birth_date|date:"d.m.Y" }}, {{ plan.patient.blood_group }}) ·
+        <strong>Аллергии:</strong> {{ plan.patient.allergies }} ·
+        <strong>Анестезия:</strong> {{ plan.preop_card.anesthesia_type }} ({{ plan.preop_card.asa_risk }}) ·
+        <strong>Зал:</strong> {{ plan.operating_room.name|default:"Операционный зал" }}
+    </div>
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+
+        <h3 style="font-size:14.5px;color:var(--primary-dark);margin:10px 0 10px;">
+            Контрольный перечень хирургической безопасности ВОЗ
+        </h3>
+        <div class="who-grid">
+            <div class="who-step {% if protocol.sign_in_passed %}done{% endif %}">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    {{ form.sign_in_passed }}
+                    <label for="{{ form.sign_in_passed.id_for_label }}" style="margin:0;font-weight:700;">1. Sign In (до индукции)</label>
+                </div>
+                <div class="muted">До индукции анестезии: идентификация пациента, зона вмешательства, согласие, пульсоксиметр, проверка аллергий и риска кровопотери.</div>
+            </div>
+
+            <div class="who-step {% if protocol.time_out_passed %}done{% endif %}">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    {{ form.time_out_passed }}
+                    <label for="{{ form.time_out_passed.id_for_label }}" style="margin:0;font-weight:700;">2. Time Out (перед разрезом)</label>
+                </div>
+                <div class="muted">Перед разрезом кожи: представление членов бригады, подтверждение ФИО и операции, антибиотикопрофилактика, критические этапы.</div>
+            </div>
+
+            <div class="who-step {% if protocol.sign_out_passed %}done{% endif %}">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    {{ form.sign_out_passed }}
+                    <label for="{{ form.sign_out_passed.id_for_label }}" style="margin:0;font-weight:700;">3. Sign Out (сверка материалов)</label>
+                </div>
+                <div class="muted">До вывоза из операционной: счёт инструментов, салфеток и игл совпал, маркировка биоматериала, план послеоперационного ведения.</div>
+            </div>
+        </div>
+
+        <div class="grid-3">
+            <div class="form-group">
+                <label>{{ form.employee.label }}</label>
+                {{ form.employee }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.actual_start.label }}</label>
+                {{ form.actual_start }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.actual_end.label }}</label>
+                {{ form.actual_end }}
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="form-group">
+                <label>{{ form.anesthesia_notes.label }}</label>
+                {{ form.anesthesia_notes }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.tactic.label }}</label>
+                {{ form.tactic }}
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>{{ form.course_description.label }}</label>
+            {{ form.course_description }}
+        </div>
+
+        <div class="grid-3">
+            <div class="form-group">
+                <label>{{ form.blood_loss.label }}</label>
+                {{ form.blood_loss }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.materials_used.label }}</label>
+                {{ form.materials_used }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.special_events.label }}</label>
+                {{ form.special_events }}
+            </div>
+        </div>
+
+        <div class="checkbox-row">
+            {{ form.transferred_to_recovery }}
+            <label for="{{ form.transferred_to_recovery.id_for_label }}" style="margin:0;">
+                <strong>Завершить операцию, списать учтённые материалы и перевести пациента в палату послеоперационного наблюдения</strong>
+            </label>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary">Сохранить протокол операции</button>
+            {% if protocol and protocol.transferred_to_recovery and can_discharge %}
+                <a href="{% url 'discharge_list' %}?plan_id={{ plan.id }}#new-discharge" class="btn btn-success">
+                    Оформить выписной эпикриз →
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 class="card-title">Интра- и послеоперационный мониторинг витальных функций по данной операции</h3>
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>Время</th>
+                    <th>Этап</th>
+                    <th>Показатель</th>
+                    <th>Значение</th>
+                    <th>Сотрудник</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in intraop_observations %}
+                <tr>
+                    <td>{{ o.measured_at|date:"d.m.Y H:i" }}</td>
+                    <td>{{ o.get_period_display }}</td>
+                    <td><strong>{{ o.indicator }}</strong></td>
+                    <td>{{ o.value }}</td>
+                    <td>{{ o.recorded_by.full_name|default:"Монитор" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="muted">Показатели мониторинга ещё не добавлены.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

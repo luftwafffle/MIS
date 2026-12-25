@@ -1,0 +1,110 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Карта пациента — {{ patient.full_name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">
+        <span>Электронная хирургическая карта пациента №{{ patient.id }}: {{ patient.full_name }}</span>
+        <a href="{% url 'request_list' %}?patient={{ patient.id }}#new-request" class="btn btn-sm btn-primary">Оформить заявку на операцию</a>
+    </h2>
+    <div class="grid-3">
+        <div><strong>Дата рождения:</strong> {{ patient.birth_date|date:"d.m.Y" }} ({{ patient.age }} лет, пол: {{ patient.gender }})</div>
+        <div><strong>СНИЛС / ОМС:</strong> {{ patient.snils }} / {{ patient.oms_policy }}</div>
+        <div><strong>Группа крови:</strong> <span class="badge badge-info">{{ patient.blood_group }}</span></div>
+        <div><strong>Контакты:</strong> {{ patient.contacts }}</div>
+        <div style="grid-column: span 2;"><strong>Аллергоанамнез и сопутствующие заболевания:</strong> {{ patient.allergies }}</div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h3 class="card-title">Заявки на операцию и предоперационные карты</h3>
+        {% for r in requests_list %}
+            <div style="padding:8px 0;border-bottom:1px solid #eef2f8;">
+                <div style="display:flex;justify-content:space-between;">
+                    <strong>Заявка №{{ r.id }} от {{ r.submitted_at|date:"d.m.Y H:i" }}</strong>
+                    <span class="badge badge-info">{{ r.get_status_display }}</span>
+                </div>
+                <div>{{ r.diagnosis }} ({{ r.get_urgency_display }})</div>
+                {% if r.preop_card %}
+                    <div style="margin-top:5px;">
+                        <a href="{% url 'preop_detail' r.preop_card.id %}" class="btn btn-sm btn-outline">
+                            Предоп. карта №{{ r.preop_card.id }} ({{ r.preop_card.asa_risk }})
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        {% empty %}
+            <p class="muted">Заявок на операцию нет.</p>
+        {% endfor %}
+    </div>
+
+    <div class="card">
+        <h3 class="card-title">Планы операций и протоколы</h3>
+        {% for pl in plans %}
+            <div style="padding:8px 0;border-bottom:1px solid #eef2f8;">
+                <div style="display:flex;justify-content:space-between;">
+                    <a href="{% url 'plan_detail' pl.id %}"><strong>План №{{ pl.id }}: {{ pl.surgery_type }}</strong></a>
+                    <span>{{ pl.planned_duration }} мин.</span>
+                </div>
+                <div class="muted">Хирург: {{ pl.employee.full_name }} · Операционная: {{ pl.operating_room.name|default:"не назначена" }}</div>
+                <div style="margin-top:6px;display:flex;gap:6px;">
+                    <a href="{% url 'plan_detail' pl.id %}" class="btn btn-sm btn-outline">План и бригада</a>
+                    <a href="{% url 'surgery_execution' pl.id %}" class="btn btn-sm btn-primary">Протокол / ВОЗ</a>
+                </div>
+            </div>
+        {% empty %}
+            <p class="muted">Планы операций ещё не создавались.</p>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="card-title">
+        <span>Послеоперационный мониторинг и выписные эпикризы</span>
+        <a href="{% url 'observation_list' %}?patient_id={{ patient.id }}" class="btn btn-sm btn-outline">+ Добавить наблюдение</a>
+    </h3>
+    {% if discharges %}
+        {% for d in discharges %}
+            <div class="alert alert-success">
+                <strong>Выписной эпикриз №{{ d.id }} от {{ d.discharge_date|date:"d.m.Y" }}:</strong>
+                {{ d.final_diagnosis }} — {{ d.discharge_condition }}. Рекомендации: {{ d.recommendations }} (Врач: {{ d.doctor.full_name }})
+            </div>
+        {% endfor %}
+    {% endif %}
+    <div class="table-wrap">
+        <table class="mis-table">
+            <thead>
+                <tr>
+                    <th>Время</th>
+                    <th>Этап</th>
+                    <th>Показатель</th>
+                    <th>Значение</th>
+                    <th>Осложнение</th>
+                    <th>Комментарий / Коррекция</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in observations %}
+                <tr>
+                    <td>{{ o.measured_at|date:"d.m.Y H:i" }}</td>
+                    <td>{{ o.get_period_display }}</td>
+                    <td><strong>{{ o.indicator }}</strong></td>
+                    <td>{{ o.value }}</td>
+                    <td>
+                        {% if o.is_complication %}
+                            <span class="badge badge-danger">{{ o.complication_grade }}</span>
+                        {% else %}
+                            <span class="badge badge-ok">Норма</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ o.treatment_correction|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="muted">Записей наблюдения пока нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

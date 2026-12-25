@@ -1,0 +1,71 @@
+{% extends 'surgery/base.html' %}
+{% block title %}Предоперационная карта №{{ card.id }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">
+        <span>Предоперационная карта №{{ card.id }} — {{ card.patient.full_name }}</span>
+        {% if card.is_approved %}
+            <span class="badge badge-ok">Допуск к операции утверждён {{ card.approved_at|date:"d.m.Y H:i" }}</span>
+        {% else %}
+            <span class="badge badge-warn">В процессе предоперационного обследования</span>
+        {% endif %}
+    </h2>
+
+    <div class="alert alert-info">
+        <strong>Заявка №{{ card.surgery_request.id }} ({{ card.surgery_request.get_urgency_display }}):</strong>
+        {{ card.surgery_request.diagnosis }} · Группа крови: <strong>{{ card.patient.blood_group }}</strong> ·
+        Аллергоанамнез: {{ card.patient.allergies }}
+    </div>
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <div class="grid-2">
+            <div class="form-group">
+                <label>{{ form.examinations_prescribed.label }}</label>
+                {{ form.examinations_prescribed }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.lab_results.label }}</label>
+                {{ form.lab_results }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.surgeon_exam.label }}</label>
+                {{ form.surgeon_exam }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.anesthesiologist_exam.label }}</label>
+                {{ form.anesthesiologist_exam }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.asa_risk.label }}</label>
+                {{ form.asa_risk }}
+            </div>
+            <div class="form-group">
+                <label>{{ form.anesthesia_type.label }}</label>
+                {{ form.anesthesia_type }}
+            </div>
+        </div>
+
+        <div class="checkbox-row">
+            {{ form.is_approved }}
+            <label for="{{ form.is_approved.id_for_label }}" style="margin:0;">
+                <strong>Заключение о готовности пациента к операции:</strong> результаты анализов полные, осмотры хирурга и анестезиолога завершены, противопоказаний нет.
+            </label>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary">Сохранить предоперационную карту</button>
+            {% if card.is_approved and not card.surgery_request.surgery_plan and can_plan_surgery %}
+                <a href="{% url 'plan_list' %}?request_id={{ card.surgery_request_id }}#create-plan" class="btn btn-success">
+                    Перейти к формированию плана операции →
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+{% endblock %}
