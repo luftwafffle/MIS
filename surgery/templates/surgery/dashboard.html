@@ -2,7 +2,7 @@
 {% block title %}Сводная панель операционного блока{% endblock %}
 
 {% block content %}
-<!-- KPI-плитки ключевых оперативных показателей -->
+
 <div class="kpi-strip">
     <div class="kpi-tile">
         <div class="kpi-label">Операций в расписании</div>
@@ -26,11 +26,11 @@
     </div>
 </div>
 
-<!-- Визуальная диаграмма расписания операционного блока (Таймлайн / Гантт) -->
-<section class="gantt-card">
+
+{% comment %} <section class="gantt-card">
     <div class="gantt-header">
         <div>
-            <h2 class="gantt-title">Оперативное расписание оперблока (визуальный таймлайн / Гантт)</h2>
+            <h2 class="gantt-title">Оперативное расписание оперблока</h2>
             <div class="muted" style="margin-top:2px;">Смена на {{ gantt.date|date:"d.m.Y" }} · Нажмите на слот для перехода к протоколу операции</div>
         </div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
@@ -82,7 +82,7 @@
         </div>
         {% endfor %}
     </div>
-</section>
+</section> {% endcomment %}
 
 <div class="grid-2">
     <div class="card">

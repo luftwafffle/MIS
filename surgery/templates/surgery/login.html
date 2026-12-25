@@ -16,7 +16,7 @@
                     <li>Послеоперационный мониторинг и отчётность</li>
                 </ul>
             </div>
-            <div style="font-size:11.5px;color:#9ec5b9;">Операционный блок стационара · Защищённый доступ</div>
+            {% comment %} <div style="font-size:11.5px;color:#9ec5b9;">Операционный блок стационара · Защищённый доступ</div> {% endcomment %}
         </div>
 
         <div class="login-form-panel">
@@ -37,14 +37,14 @@
                     <label for="id_password">Пароль:</label>
                     <input type="password" id="id_password" name="password" class="form-control" required placeholder="Введите пароль">
                 </div>
-                <div class="checkbox-row">
+                {% comment %} <div class="checkbox-row">
                     <input type="checkbox" id="id_remember" name="remember_me" class="form-checkbox">
                     <label for="id_remember" style="margin:0;font-weight:500;">Сохранить сессию на 30 дней</label>
-                </div>
+                </div> {% endcomment %}
                 <button type="submit" class="btn btn-primary btn-block">Войти в рабочее место</button>
             </form>
 
-            <div class="demo-box">
+            {% comment %} <div class="demo-box">
                 <strong style="color:var(--primary-dark);">Демо-аккаунты по ролям (пароль: <code>mis2026</code>):</strong>
                 <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;">
                     <div>Координатор: <code>coordinator</code></div>
@@ -52,7 +52,7 @@
                     <div>Анестезиолог: <code>anesth1</code></div>
                     <div>Врач отделения: <code>doctor1</code></div>
                 </div>
-            </div>
+            </div> {% endcomment %}
         </div>
     </div>
 </div>
